@@ -39,6 +39,7 @@ from apps.base.utils import (
     validate_expire_style,
 )
 from apps.base.local_share import is_local_ref
+from apps.base.setup_wizard import normalize_public_flag
 from core.response import APIResponse
 from core.settings import settings
 from core.storage import storages, FileStorageInterface
@@ -264,6 +265,102 @@ async def download_file(key: str, code: str, ip: str = Depends(ip_limit["error"]
         APIResponse(detail=file_code.text)
         if file_code.text
         else response_from_download(await get_stored_download(file_code, file_storage))
+    )
+
+
+LAN_TEXT_PREVIEW_MAX_CHARS = 300
+_LAN_SHARE_ITEM_TYPES = {"file", "text", "all"}
+
+
+def _active_file_codes_filter(now) -> Q:
+    """SQL predicate matching active (non-expired) FileCodes rows."""
+    return ~Q(expired_count=0) & (Q(expired_at__isnull=True) | Q(expired_at__gt=now))
+
+
+def build_lan_share_item(file_code: FileCodes) -> dict:
+    metadata = build_file_metadata(file_code)
+    is_text = file_code.text is not None
+    text_content = file_code.text or ""
+    text_length = len(text_content) if is_text else 0
+    if is_text:
+        if file_code.expired_count > 0:
+            # 次数限制的文本不在列表里直出正文，避免浏览列表绕过取件次数统计
+            text_preview = None
+            text_truncated = True
+        else:
+            text_preview = text_content[:LAN_TEXT_PREVIEW_MAX_CHARS]
+            text_truncated = text_length > LAN_TEXT_PREVIEW_MAX_CHARS
+    else:
+        text_preview = None
+        text_truncated = False
+
+    return {
+        "id": file_code.id,
+        **metadata,
+        "prefix": file_code.prefix,
+        "suffix": file_code.suffix,
+        "text_preview": text_preview,
+        "text_length": text_length,
+        "text_truncated": text_truncated,
+    }
+
+
+@share_api.get("/lan/items")
+async def list_lan_share_items(
+    type: str = "file",
+    page: int = 1,
+    size: int = 20,
+    keyword: str = "",
+):
+    if not normalize_public_flag(settings.lan_share_mode):
+        raise HTTPException(status_code=403, detail="局域网共享模式未开启")
+
+    normalized_type = str(type or "file").strip().lower()
+    if normalized_type not in _LAN_SHARE_ITEM_TYPES:
+        raise HTTPException(status_code=400, detail="不支持的类型参数")
+
+    page = max(page, 1)
+    size = min(max(size, 1), 100)
+    normalized_keyword = str(keyword or "").strip()
+
+    now = await get_now()
+    active_qs = FileCodes.filter(_active_file_codes_filter(now))
+    file_count = await active_qs.filter(text__isnull=True).count()
+    text_count = await active_qs.filter(text__isnull=False).count()
+
+    filtered_qs = active_qs
+    if normalized_type == "file":
+        filtered_qs = filtered_qs.filter(text__isnull=True)
+    elif normalized_type == "text":
+        filtered_qs = filtered_qs.filter(text__isnull=False)
+
+    if normalized_keyword:
+        keyword_filter = (
+            Q(prefix__icontains=normalized_keyword)
+            | Q(suffix__icontains=normalized_keyword)
+            | Q(code__icontains=normalized_keyword)
+        )
+        if normalized_type in {"text", "all"}:
+            keyword_filter |= Q(text__icontains=normalized_keyword)
+        filtered_qs = filtered_qs.filter(keyword_filter)
+
+    total = await filtered_qs.count()
+    rows = (
+        await filtered_qs.order_by("-created_at", "-id")
+        .offset((page - 1) * size)
+        .limit(size)
+        .all()
+    )
+
+    return APIResponse(
+        detail={
+            "page": page,
+            "size": size,
+            "total": total,
+            "file_count": file_count,
+            "text_count": text_count,
+            "items": [build_lan_share_item(row) for row in rows],
+        }
     )
 
 

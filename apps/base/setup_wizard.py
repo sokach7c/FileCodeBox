@@ -41,6 +41,7 @@ def build_public_config() -> dict:
         "expire_style": settings.expire_style,
         "enable_chunk": settings.enable_chunk,
         "open_upload": settings.open_upload,
+        "lan_share_mode": normalize_public_flag(settings.lan_share_mode),
         "notify_title": settings.notify_title,
         "notify_content": settings.notify_content,
         "show_admin_address": normalize_public_flag(settings.show_admin_addr),
@@ -60,6 +61,7 @@ def build_public_meta() -> dict:
         "features": {
             "chunk_upload": bool(settings.enable_chunk),
             "guest_upload": bool(settings.open_upload),
+            "lan_share_mode": bool(normalize_public_flag(settings.lan_share_mode)),
             "admin_address_visible": bool(normalize_public_flag(settings.show_admin_addr)),
             "expiration_modes": settings.expire_style,
         },

@@ -35,6 +35,7 @@ class ConfigService:
         "enable_chunk",
         "error_count",
         "error_minute",
+        "lan_share_mode",
         "login_count",
         "login_minute",
         "max_save_seconds",

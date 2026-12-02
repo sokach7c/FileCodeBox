@@ -48,6 +48,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "jwt_secret": "",
     "admin_session_expire": ADMIN_SESSION_EXPIRE_DEFAULT,
     "open_upload": 1,
+    "lan_share_mode": 0,
     "mcp_require_token": 0,
     "upload_size": 1024 * 1024 * 10,
     "allowed_file_types": ["*"],
@@ -62,12 +63,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "background": "",
     "upload_count": 10,
     "themes_choices": [
-        {
-            "name": "2023",
-            "key": "themes/2023",
-            "author": "Lan",
-            "version": "1.0",
-        },
         {
             "name": "2024",
             "key": "themes/2024",
